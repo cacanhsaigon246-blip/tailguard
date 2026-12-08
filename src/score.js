@@ -27,7 +27,7 @@ export function hoursSince(iso, now = Date.now()) {
  * @param {object} [p.chain]  parsed mint account from Solana RPC
  * @param {Array}  [p.holders] largest holders from Solana RPC
  */
-export function scoreToken({ mint, pool, poolAddress, info, chain, holders, knownPools = [], now = Date.now() }) {
+export function scoreToken({ mint, pool, poolAddress, info, chain, holders, knownPools = [], clones = 0, symbol = null, now = Date.now() }) {
   const poolSet = new Set(knownPools);
   const flags = [];
   const passed = [];
@@ -103,6 +103,10 @@ export function scoreToken({ mint, pool, poolAddress, info, chain, holders, know
   const vol = num(pool?.volume_usd?.h24);
   if (vol !== null && liq && liq > 0 && vol / liq > 30)
     add("wash_volume", 5, `24h volume is ${(vol / liq).toFixed(0)}x liquidity: possible wash trading.`, `Khối lượng 24h gấp ${(vol / liq).toFixed(0)} lần thanh khoản: có thể giao dịch ảo.`, `${(vol / liq).toFixed(0)}x`, cgPool);
+
+  // --- Copycat launches: same ticker launched again and again under new mints ---
+  if (clones >= 2)
+    add("copycat", clones >= 4 ? 15 : 10, `${clones} other new tokens with the ticker ${symbol} were launched in the past hour or so. Copycat launches are a common trap.`, `${clones} token mới khác cùng ký hiệu ${symbol} vừa ra mắt trong khoảng một giờ qua. Token nhái là bẫy phổ biến.`, `${clones} clones`, { source: "Coingecko API", endpoint: "/onchain/networks/solana/new_pools", link: "https://www.geckoterminal.com/solana/pools?sort=-pool_created_at" });
 
   // --- Trust score and disclosure ---
   const gts = num(info?.gt_score);

@@ -49,6 +49,7 @@ Every 5 minutes, with nobody asking (Cloudflare cron):
 | Liquidity < $20k / < $5k | +8 / +15 | Coingecko pool |
 | Transfer hook (Token-2022) | +15 | Solana RPC |
 | Pool < 24h / < 1h old | +5 / +10 | Coingecko pool |
+| Same ticker launched under 2+ / 4+ other new mints (copycats) | +10 / +15 | Coingecko new pools, agent memory |
 | Community suspicious reports | +10 | Coingecko pool |
 | Coingecko and chain disagree | +10 | both |
 | One non-pool wallet holds >30% | +10 | Solana RPC |

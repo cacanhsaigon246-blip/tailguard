@@ -2,7 +2,7 @@ import { newPools, tokenInfo, tokenPools, tokenPrice, subjectOfPool, includedTok
 import { mintsOnChain, largestHolders, walletTokens, isSolanaAddress } from "./solana.js";
 import { scoreToken, hoursSince } from "./score.js";
 
-const FEED_MAX = 80;
+const FEED_MAX = 300;
 const PENDING_MAX = 4000;
 const RECHECK_AFTER_H = 24;
 
@@ -28,8 +28,12 @@ export async function checkToken(env, mint, { deep = true, memo = true } = {}) {
       holders = null; // public RPC often rate-limits this call; the score does not depend on it
     }
   }
+  const feed = (await env.KV.get("feed", "json")) || [];
+  const clones = cloneCount(feed, info?.symbol, mint);
   const result = scoreToken({
     mint,
+    clones,
+    symbol: info?.symbol ?? null,
     info,
     chain,
     holders,
@@ -180,7 +184,9 @@ export async function runScan(env) {
     } catch (e) {
       log.errors.push(String(e.message || e));
     }
-    const r = scoreToken({ mint: f.mint, pool: f.p.attributes, poolAddress: f.p.attributes.address, info, chain: chain[f.mint] });
+    const sym = (f.tok?.symbol ?? info?.symbol ?? "").trim();
+    const clones = cloneCount(feed, sym, f.mint);
+    const r = scoreToken({ mint: f.mint, pool: f.p.attributes, poolAddress: f.p.attributes.address, info, chain: chain[f.mint], clones, symbol: sym });
     const entry = {
       pool: f.p.attributes.address,
       mint: f.mint,
@@ -243,6 +249,13 @@ export async function runScan(env) {
   runs.unshift(log);
   await env.KV.put("runs", JSON.stringify(runs.slice(0, 50)));
   return log;
+}
+
+// Other mints with the same ticker seen by the agent in its recent feed.
+function cloneCount(feed, symbol, mint) {
+  if (!symbol) return 0;
+  const k = symbol.toLowerCase();
+  return new Set(feed.filter((x) => x.mint !== mint && (x.symbol || "").trim().toLowerCase() === k).map((x) => x.mint)).size;
 }
 
 export async function trackRecord(env) {

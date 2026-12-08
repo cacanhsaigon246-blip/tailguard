@@ -58,3 +58,8 @@ test("every flag names its source and a link", () => {
     assert.ok(f.en && f.vi, f.id);
   }
 });
+
+test("copycat tickers are flagged", () => {
+  const r = scoreToken({ mint, now, chain: { mintAuthority: null, freezeAuthority: null, extensions: {} }, clones: 4, symbol: "CDICK" });
+  assert.ok(r.flags.some((f) => f.id === "copycat" && f.points === 15));
+});
