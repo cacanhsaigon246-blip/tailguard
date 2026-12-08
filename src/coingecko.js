@@ -35,7 +35,14 @@ export async function cg(env, path, { ttl = 60 } = {}) {
     const hit = await cache.match(cacheKey);
     if (hit) return hit.json();
   }
-  const res = await fetch(url, { headers: h });
+  let res = await fetch(url, { headers: h });
+  // A demo key sent to the pro host (or the reverse) is refused; retry once on the other host.
+  if (env.COINGECKO_API_KEY && [400, 401, 403].includes(res.status)) {
+    const alt = (env.COINGECKO_PLAN || "pro") === "pro" ? { ...env, COINGECKO_PLAN: "demo" } : { ...env, COINGECKO_PLAN: "pro" };
+    const h2 = headers(alt);
+    const r2 = await fetch(cgBase(alt) + path, { headers: h2 });
+    if (r2.ok) res = r2;
+  }
   if (!res.ok) {
     const body = await res.text();
     const err = new Error(`coingecko ${res.status} on ${path}: ${body.slice(0, 160)}`);
