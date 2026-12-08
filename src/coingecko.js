@@ -36,6 +36,10 @@ export async function cg(env, path, { ttl = 60 } = {}) {
     if (hit) return hit.json();
   }
   let res = await fetch(url, { headers: h });
+  if (res.status === 429 && !env.COINGECKO_API_KEY) {
+    await new Promise((r) => setTimeout(r, 1200)); // keyless: one polite retry
+    res = await fetch(url, { headers: h });
+  }
   // A demo key sent to the pro host (or the reverse) is refused; retry once on the other host.
   if (env.COINGECKO_API_KEY && [400, 401, 403].includes(res.status)) {
     const alt = (env.COINGECKO_PLAN || "pro") === "pro" ? { ...env, COINGECKO_PLAN: "demo" } : { ...env, COINGECKO_PLAN: "pro" };

@@ -59,11 +59,19 @@ export async function checkToken(env, mint, { deep = true, memo = true } = {}) {
       }
     : null;
   result.holdersOnChain = holders;
+  // Coingecko unreachable (e.g. 429) but the chain answered: score on the on-chain checks only, and say so.
+  result.mode = info || top ? "full" : chain ? "onchain-only" : "none";
+  if (result.mode === "onchain-only") {
+    result.notice = {
+      en: "Coingecko data is unavailable right now (for example a rate limit). This score uses on-chain checks only: mint and freeze authority and Token-2022 extensions. Liquidity, holders and trading are not scored yet.",
+      vi: "Tạm thời chưa lấy được dữ liệu Coingecko (ví dụ do giới hạn lượt gọi). Điểm này chỉ dựa trên kiểm tra trên chuỗi: quyền đúc, quyền đóng băng và phần mở rộng Token-2022. Thanh khoản, người giữ và giao dịch chưa được chấm.",
+    };
+  }
   result.sources = {
     coingecko: { info: infoRes.status, pools: poolsRes.status, error: [infoRes, poolsRes].filter((r) => r.status === "rejected").map((r) => String(r.reason?.message || r.reason)) },
     solana: { mint: chainRes.status, holders: holders ? "fulfilled" : "skipped", error: chainRes.status === "rejected" ? String(chainRes.reason?.message || chainRes.reason) : undefined },
   };
-  result.memo = memo ? await writeMemo(env, result) : templateMemo(result);
+  result.memo = memo && result.mode === "full" ? await writeMemo(env, result) : templateMemo(result);
   result.checkedAt = new Date().toISOString();
   result.attribution = "Data by Coingecko API";
   return result;
@@ -79,14 +87,17 @@ function priceOfSubject(pool, mint) {
 export async function guard(env, mint, maxRisk = 59) {
   const r = await checkToken(env, mint, { deep: false, memo: false });
   // Fail closed: if the data could not be read, the trade is blocked.
-  const verdict = r.band === "UNKNOWN" ? "block" : r.score > maxRisk ? "block" : r.score >= 30 ? "warn" : "allow";
+  let verdict = r.band === "UNKNOWN" ? "block" : r.score > maxRisk ? "block" : r.score >= 30 ? "warn" : "allow";
+  // Partial data never yields a clean "allow".
+  if (r.mode === "onchain-only" && verdict === "allow") verdict = "warn";
   return {
     mint,
     verdict,
     score: r.score,
     band: r.band,
     maxRisk,
-    reasons: r.flags.slice(0, 5).map((f) => ({ id: f.id, points: f.points, reason: f.en, value: f.value, source: f.source })),
+    mode: r.mode,
+    reasons: r.flags.slice(0, 5).map((f) => ({ id: f.id, points: f.points, reason: f.en, value: f.value, source: f.source })).concat(r.mode === "onchain-only" ? [{ id: "partial_data", points: 0, reason: "Coingecko data unavailable; only on-chain checks ran.", source: "TailGuard" }] : []),
     liquidityUsd: r.market?.liquidityUsd ?? null,
     checkedAt: r.checkedAt,
     attribution: "Data by Coingecko API",
@@ -96,20 +107,36 @@ export async function guard(env, mint, maxRisk = 59) {
 // ---------- Wallet scan: score every token a wallet holds ----------
 export async function scanWallet(env, owner) {
   if (!isSolanaAddress(owner)) throw new Error("not a Solana address");
-  const held = (await walletTokens(env, owner)).filter((t) => !STABLE_OR_NATIVE.has(t.mint));
+  const { tokens, truncated } = await walletTokens(env, owner);
+  const held = tokens.filter((t) => !STABLE_OR_NATIVE.has(t.mint));
   const limit = keyed(env) ? 15 : 4;
   const list = held.slice(0, limit);
+  let decimals = {};
+  try {
+    const chain = await mintsOnChain(env, list.map((t) => t.mint));
+    for (const [m, c] of Object.entries(chain)) decimals[m] = c?.decimals;
+  } catch {}
   const out = [];
   for (const t of list) {
+    const d = decimals[t.mint];
+    const uiAmount = d != null ? Number(t.amountRaw) / 10 ** d : null;
     try {
       const r = await checkToken(env, t.mint, { deep: false, memo: false });
-      out.push({ mint: t.mint, uiAmount: t.uiAmount, symbol: r.token.symbol, name: r.token.name, score: r.score, band: r.band, valueUsd: r.market?.priceUsd ? r.market.priceUsd * t.uiAmount : null, top: r.flags.slice(0, 3).map((f) => ({ en: f.en, vi: f.vi })) });
+      out.push({ mint: t.mint, uiAmount, symbol: r.token.symbol, name: r.token.name, score: r.score, band: r.band, mode: r.mode, valueUsd: r.market?.priceUsd && uiAmount != null ? r.market.priceUsd * uiAmount : null, top: r.flags.slice(0, 3).map((f) => ({ en: f.en, vi: f.vi })) });
     } catch (e) {
-      out.push({ mint: t.mint, uiAmount: t.uiAmount, error: String(e.message || e) });
+      out.push({ mint: t.mint, uiAmount, error: String(e.message || e) });
     }
   }
   out.sort((a, b) => (b.score ?? -1) - (a.score ?? -1));
-  return { owner, tokensHeld: held.length, scanned: out.length, results: out, attribution: "Data by Coingecko API" };
+  return {
+    owner,
+    tokensHeld: held.length,
+    scanned: out.length,
+    truncated,
+    note: truncated ? "Very large wallet: only the first part of its token accounts was read." : undefined,
+    results: out,
+    attribution: "Data by Coingecko API",
+  };
 }
 
 // ---------- Autonomous loop (cron) ----------
@@ -241,6 +268,14 @@ function templateMemo(r) {
   if (r.band === "UNKNOWN")
     return { en: "Not enough data to score this token right now. Treat it as unverified.", vi: "Chưa đủ dữ liệu để chấm token này. Hãy coi là chưa kiểm chứng.", by: "template" };
   const top = r.flags.slice(0, 3);
+  if (r.mode === "onchain-only") {
+    const n = r.token?.symbol || "This token";
+    return {
+      en: `${n}: on-chain checks only, risk ${r.score}/100 so far. ${top.length ? top.map((f) => f.en).join(" ") : "Mint and freeze authority are revoked and no risky Token-2022 extension was found."} Market and holder data still to come.`,
+      vi: `${n}: mới kiểm trên chuỗi, rủi ro tạm tính ${r.score}/100. ${top.length ? top.map((f) => f.vi).join(" ") : "Đã khóa quyền đúc và đóng băng, không thấy phần mở rộng Token-2022 nguy hiểm."} Chưa có dữ liệu thị trường và người giữ.`,
+      by: "template",
+    };
+  }
   const name = r.token?.symbol ? `${r.token.symbol}` : "This token";
   const en = top.length
     ? `${name}: risk ${r.score}/100 (${r.band}). ${top.map((f) => f.en).join(" ")}`
