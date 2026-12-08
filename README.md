@@ -6,6 +6,12 @@ Live: https://tailguard.cacanhsaigon246.workers.dev · MCP endpoint: `https://ta
 
 Built for *Long Tail* (Coingecko API × Superteam, AI Agents track), 1–15 Dec 2026. Everything here was written during the hackathon.
 
+![Token report](docs/1-report.png)
+
+| Copycat token, in Vietnamese | Wallet scan |
+|---|---|
+| ![Copycat](docs/3-copycat-vi.png) | ![Wallet](docs/2-wallet.png) |
+
 ## The problem
 
 Thousands of Solana tokens launch every day. Most die within a day, and many are built to trap buyers: a live mint authority that prints new supply, a freeze authority that locks your tokens, a Token-2022 permanent delegate that can pull tokens out of your wallet, liquidity thin enough to drain. Traders and trading bots buy before anyone has looked.
@@ -44,9 +50,9 @@ Every 5 minutes, with nobody asking (Cloudflare cron):
 | Default account state = frozen (Token-2022) | +25 | Solana RPC |
 | Transfer fee > 1% (Token-2022) | +10 / +25 | Solana RPC |
 | ≥10 buys and 0 sells in the last hour | +20 | Coingecko pool |
-| Developer holds >10% / >25% | +10 / +20 | Coingecko token info |
+| Developer holds >10% / >25% / >50% | +10 / +20 / +30 | Coingecko token info |
 | Top 10 holders >30% / >50% | +7 / +15 | Coingecko token info |
-| Liquidity < $20k / < $5k | +8 / +15 | Coingecko pool |
+| Liquidity < $20k / < $5k / < $1k | +8 / +15 / +25 | Coingecko pool |
 | Transfer hook (Token-2022) | +15 | Solana RPC |
 | Pool < 24h / < 1h old | +5 / +10 | Coingecko pool |
 | Same ticker launched under 2+ / 4+ other new mints (copycats) | +10 / +15 | Coingecko new pools, agent memory |

@@ -81,20 +81,21 @@ export function scoreToken({ mint, pool, poolAddress, info, chain, holders, know
     else ok("top10", `Top 10 holders own ${pct(top10)}.`, `10 ví lớn nhất nắm ${pct(top10)}.`, pct(top10), cgInfo);
   }
   const dev = num(info?.developer_holding_percentage);
-  if (dev !== null && dev > 10) add("dev_holding", dev > 25 ? 20 : 10, `Developer wallet still holds ${pct(dev)}.`, `Ví nhà phát triển còn giữ ${pct(dev)}.`, pct(dev), cgInfo);
+  if (dev !== null && dev > 10) add("dev_holding", dev > 50 ? 30 : dev > 25 ? 20 : 10, `Developer wallet still holds ${pct(dev)}.`, `Ví nhà phát triển còn giữ ${pct(dev)}.`, pct(dev), cgInfo);
   const holderCount = num(info?.holders?.count);
   if (holderCount !== null && holderCount < 50) add("few_holders", 8, `Only ${holderCount} holders.`, `Chỉ có ${holderCount} người giữ.`, holderCount, cgInfo);
 
   // --- Liquidity, age, trading pattern ---
   const liq = num(pool?.reserve_in_usd);
   if (liq !== null) {
-    if (liq < 5000) add("thin_liquidity", 15, `Liquidity is only ${usd(liq)}: a small sell moves the price a lot, and it is easy to pull.`, `Thanh khoản chỉ ${usd(liq)}: bán ít cũng làm giá sập, và dễ bị rút.`, usd(liq), cgPool);
+    if (liq < 1000) add("thin_liquidity", 25, `Liquidity is only ${usd(liq)}: there is almost nothing to sell into.`, `Thanh khoản chỉ ${usd(liq)}: gần như không có chỗ để bán ra.`, usd(liq), cgPool);
+    else if (liq < 5000) add("thin_liquidity", 15, `Liquidity is only ${usd(liq)}: a small sell moves the price a lot, and it is easy to pull.`, `Thanh khoản chỉ ${usd(liq)}: bán ít cũng làm giá sập, và dễ bị rút.`, usd(liq), cgPool);
     else if (liq < 20000) add("thin_liquidity", 8, `Liquidity is ${usd(liq)}.`, `Thanh khoản ${usd(liq)}.`, usd(liq), cgPool);
     else ok("liquidity", `Liquidity ${usd(liq)}.`, `Thanh khoản ${usd(liq)}.`, usd(liq), cgPool);
   }
   const age = hoursSince(pool?.pool_created_at, now);
   if (age !== null) {
-    if (age < 1) add("very_new", 10, `Pool is ${Math.max(1, Math.round(age * 60))} minutes old.`, `Pool mới tạo ${Math.max(1, Math.round(age * 60))} phút.`, `${Math.round(age * 60)} min`, cgPool);
+    if (age < 1) add("very_new", 10, `Pool is ${Math.max(1, Math.round(age * 60))} minute${Math.round(age * 60) > 1 ? "s" : ""} old.`, `Pool mới tạo ${Math.max(1, Math.round(age * 60))} phút.`, `${Math.round(age * 60)} min`, cgPool);
     else if (age < 24) add("new", 5, `Pool is ${age.toFixed(1)} hours old.`, `Pool mới tạo ${age.toFixed(1)} giờ.`, `${age.toFixed(1)} h`, cgPool);
   }
   const h1 = pool?.transactions?.h1;
