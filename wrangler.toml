@@ -1,0 +1,19 @@
+name = "tailguard"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+workers_dev = true
+
+[[kv_namespaces]]
+binding = "KV"
+id = "d0508dccd223456ebf5be5ae20867fa4"
+
+[ai]
+binding = "AI"
+
+# The agent wakes up every 5 minutes on its own: discover new pools, score them,
+# re-measure pools it scored 24h ago.
+[triggers]
+crons = ["*/5 * * * *"]
+
+[vars]
+COINGECKO_PLAN = "pro"
