@@ -3,7 +3,7 @@ import { mintsOnChain, largestHolders, walletTokens, isSolanaAddress } from "./s
 import { scoreToken, hoursSince } from "./score.js";
 
 const FEED_MAX = 300;
-const PENDING_MAX = 4000;
+const PENDING_MAX = 8000; // 24h of intake (20 per 5-min run = 5,760) plus margin
 const RECHECK_AFTER_H = 24;
 
 const keyed = (env) => !!env.COINGECKO_API_KEY;
@@ -238,7 +238,8 @@ export async function runScan(env) {
     }
   }
 
-  const keep = pending.filter((p) => !p.done).slice(-PENDING_MAX);
+  // When full, drop the NEWEST entries, never the oldest: the oldest are the ones about to reach 24h.
+  const keep = pending.filter((p) => !p.done).slice(0, PENDING_MAX);
   await Promise.all([
     env.KV.put("feed", JSON.stringify(feed.slice(0, FEED_MAX))),
     env.KV.put("pending", JSON.stringify(keep)),
